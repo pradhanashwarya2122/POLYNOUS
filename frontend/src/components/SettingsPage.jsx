@@ -34,6 +34,7 @@ const C = {
   fontHead: "'Sora',sans-serif",
   fontBody: "'Hanken Grotesk',sans-serif",
   fontMono: "'JetBrains Mono',monospace",
+  fontDisplay: "'Anton',sans-serif",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -143,7 +144,7 @@ function Icon({ name, style: extra }) {
 function Styles() {
   return (
     <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Material+Symbols+Outlined&display=swap');
+      @import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Anton&family=Material+Symbols+Outlined&display=swap');
 
       *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
       html { font-size: 16px; }
@@ -168,6 +169,14 @@ function Styles() {
         }
         50% {
           text-shadow: 0 0 12px rgba(232,236,242,0.55), 0 0 28px rgba(200,205,214,0.28), 0 0 56px rgba(200,205,214,0.14);
+        }
+      }
+      @keyframes settingsGlow {
+        0%,100% {
+          text-shadow: 0 0 18px rgba(232,236,242,0.22), 0 0 46px rgba(200,205,214,0.10);
+        }
+        50% {
+          text-shadow: 0 0 26px rgba(232,236,242,0.40), 0 0 64px rgba(200,205,214,0.20);
         }
       }
 
@@ -1529,18 +1538,24 @@ export default function SettingsPage({ user, onNavigate, onLogout }) {
             Neural Research Environment
           </p>
           <h1 style={{
-            fontFamily: C.fontHead,
-            fontSize: "clamp(2.2rem,4vw,3.2rem)",
-            fontWeight: 800, color: C.silverBright,
-            letterSpacing: "-0.04em",
-            textShadow: "0 0 48px rgba(200,205,214,0.14)",
+            fontFamily: C.fontDisplay,
+            fontSize: "clamp(3.4rem,7.5vw,6rem)",
+            fontWeight: 400,
+            textTransform: "uppercase",
+            letterSpacing: "0.02em",
+            lineHeight: 0.95,
             margin: 0,
+            background: "linear-gradient(180deg, #ffffff 0%, #e8ecf2 35%, #aab1bd 75%, #6f7787 100%)",
+            WebkitBackgroundClip: "text",
+            backgroundClip: "text",
+            color: "transparent",
+            animation: "settingsGlow 3.5s ease-in-out infinite",
           }}>
             Settings
           </h1>
           <p style={{
             fontFamily: C.fontBody, fontSize: 16,
-            color: C.onSurfaceVariant, marginTop: 10, lineHeight: 1.5,
+            color: C.onSurfaceVariant, marginTop: 14, lineHeight: 1.5,
           }}>
             Manage your keys, preferences, and account.
           </p>
