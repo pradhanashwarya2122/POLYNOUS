@@ -129,12 +129,21 @@ function KeyGate({ onSubmit, error, checking }) {
 // half-finished work — you review and sign off here, then ship when ready.
 const DEV_PAGES = [
   {
+    id: "research-engine-v2",
+    name: "Research Engine v2",
+    desc: "Restrained redesign of the live research pipeline. One accent colour, editorial serif for the streaming answer, slim pipeline strip, source chip strip, critic list. No three.js orb, no Neural chrome. Streams a demo answer for review; wires into the live SSE when we ship it.",
+    status: "Ready for review",
+    route: "/research-engine-v2",
+    icon: "science",
+    accent: "#a855f7",
+  },
+  {
     id: "neural-report-v2",
     name: "Neural Report v2",
     desc: "Redesigned research report — glass cards, evidence ledger, faithfulness, citation inspector. Runs on demo data until wired to live research.",
     status: "In progress",
     route: "/report-preview",
-    icon: "science",
+    icon: "description",
     accent: "#5eead4",
   },
 ];

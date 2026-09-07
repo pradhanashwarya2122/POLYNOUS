@@ -25,6 +25,7 @@ const AdminDashboard = lazy(() => import('./components/AdminDashboard'))
 const PolynousReport = lazy(() => import('./components/PolynousReport'))
 const PolynousDebateReport = lazy(() => import('./components/PolynousDebateReport'))
 const SharedReportView = lazy(() => import('./components/SharedReportView'))
+const ResearchEngineV2Preview = lazy(() => import('./components/ResearchEngineV2Preview'))
 const SharedGraphView = lazy(() => import('./components/SharedGraphView'))
 const DiscoverPage = lazy(() => import('./components/DiscoverPage'))
 const BenchmarksPage = lazy(() => import('./components/BenchmarksPage'))
@@ -429,6 +430,7 @@ export default function App() {
             sign-in and no backend. */}
         <Route path="/report-preview" element={<PolynousReport />} />
         <Route path="/debate-report-preview" element={<PolynousDebateReport />} />
+        <Route path="/research-engine-v2" element={<ResearchEngineV2Preview />} />
 
         {/* Public, no-sign-in shared report views (from Copy-link). */}
         <Route path="/r/:id" element={<SharedReportView kind="research" />} />
