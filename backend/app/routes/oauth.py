@@ -18,8 +18,7 @@ from app.routes.auth import create_access_token, create_refresh_token
 
 router = APIRouter(prefix="/oauth", tags=["oauth"])
 
-SECRET_KEY = os.getenv("JWT_SECRET", "polynous-secret-key")
-ALGORITHM = "HS256"
+from app.jwt_config import SECRET_KEY, ALGORITHM  # noqa: E402
 
 def hash_password(password: str) -> str:
     """Hash password with SHA-256 + salt"""

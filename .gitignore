@@ -73,3 +73,10 @@ claude-commits.txt
 file_structure.txt
 remove_claude.py
 structure.txt
+# Test artifacts
+test_polynous.db
+.pytest_cache/
+
+# Data exports (contain user data, never commit)
+*_export.json
+.env.production

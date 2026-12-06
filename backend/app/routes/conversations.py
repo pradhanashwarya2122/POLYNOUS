@@ -4,7 +4,8 @@ from typing import List
 from datetime import datetime
 
 from app.database import get_db
-from app.models.user import Conversation, Message
+from app.models.user import Conversation, Message, User
+from app.routes.auth import get_current_user
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -31,9 +32,9 @@ class ConversationResponse(BaseModel):
     messages: List[MessageResponse] = []
 
 @router.post("/", response_model=ConversationResponse)
-async def create_conversation(request: ConversationCreate, db: Session = Depends(get_db)):
+async def create_conversation(request: ConversationCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Create new conversation"""
-    conv = Conversation(title=request.title, mode=request.mode, user_id=1)  # Default user for now
+    conv = Conversation(title=request.title, mode=request.mode, user_id=user.id)
     db.add(conv)
     db.commit()
     db.refresh(conv)
@@ -47,23 +48,23 @@ async def create_conversation(request: ConversationCreate, db: Session = Depends
     return format_conversation(conv)
 
 @router.get("/", response_model=List[ConversationResponse])
-async def list_conversations(db: Session = Depends(get_db)):
-    """List all conversations"""
-    conversations = db.query(Conversation).order_by(Conversation.updated_at.desc()).limit(20).all()
+async def list_conversations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """List the caller's conversations"""
+    conversations = db.query(Conversation).filter(Conversation.user_id == user.id).order_by(Conversation.updated_at.desc()).limit(20).all()
     return [format_conversation(c) for c in conversations]
 
 @router.get("/{conv_id}", response_model=ConversationResponse)
-async def get_conversation(conv_id: int, db: Session = Depends(get_db)):
+async def get_conversation(conv_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Get specific conversation"""
-    conv = db.query(Conversation).filter(Conversation.id == conv_id).first()
+    conv = db.query(Conversation).filter(Conversation.id == conv_id, Conversation.user_id == user.id).first()
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return format_conversation(conv)
 
 @router.delete("/{conv_id}")
-async def delete_conversation(conv_id: int, db: Session = Depends(get_db)):
+async def delete_conversation(conv_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Delete conversation"""
-    conv = db.query(Conversation).filter(Conversation.id == conv_id).first()
+    conv = db.query(Conversation).filter(Conversation.id == conv_id, Conversation.user_id == user.id).first()
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")
     db.delete(conv)
