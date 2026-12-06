@@ -7,8 +7,7 @@ import os
 from app.database import SessionLocal
 from app.models.user import User
 
-SECRET_KEY = os.getenv("JWT_SECRET", "change-this-in-production")
-ALGORITHM = "HS256"
+from app.jwt_config import SECRET_KEY, ALGORITHM  # noqa: E402
 
 async def extract_user_middleware(request: Request, call_next):
     """

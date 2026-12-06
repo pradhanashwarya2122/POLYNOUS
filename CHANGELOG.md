@@ -7,6 +7,28 @@ and compile-verified but not yet exercised end-to-end in production).
 
 ---
 
+## [Unreleased] POLYNOUS 2.0 audit, pass 1
+
+- Added `AUDIT.md`: architecture snapshot and prioritized findings (3 P0 security
+  issues, auth model, CI, tests, repo hygiene).
+
+### P0 security fixes
+- **S-01** `/conversations` now requires login and is scoped to the caller;
+  other users' ids return 404. Create no longer hardcodes `user_id=1`.
+- **S-02** New `app/jwt_config.py` is the only JWT secret source (auth, OAuth
+  and middleware previously had three different hardcoded fallbacks). With
+  `ENVIRONMENT=production` the backend refuses to boot unless `JWT_SECRET` is
+  32+ chars; in dev a random per-process secret is used.
+- **S-03** `database_export.json` and `test_export.json` (user data) removed
+  from the repo and its history; `*_export.json` ignored.
+- **S-06** `.env.production` renamed to `.env.production.example` and ignored.
+
+### Tests and CI
+- First pytest suite (`backend/tests`, 7 tests) covering S-01 and S-02;
+  verified the access tests fail against the old route code.
+- Root `.github/workflows/ci.yml` (backend tests + frontend build). The
+  security scan workflow moved to root so GitHub actually runs it.
+
 ## [Unreleased] — Agentic streaming: SSE + PIVOT move + live ledger view
 
 ### Truly agentic: agents choose their move

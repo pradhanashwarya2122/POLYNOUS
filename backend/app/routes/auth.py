@@ -22,8 +22,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # ============================================================
 # CONFIGURATION
 # ============================================================
-SECRET_KEY = os.getenv("JWT_SECRET", "change-this-in-production-64-chars-min")
-ALGORITHM = "HS256"
+from app.jwt_config import SECRET_KEY, ALGORITHM  # noqa: E402
 ACCESS_TOKEN_EXPIRE_MINUTES = 15  # Short-lived: 15 minutes
 REFRESH_TOKEN_EXPIRE_DAYS = 7     # Refresh token: 7 days
 BCRYPT_WORK_FACTOR = 12           # Higher = more secure but slower
