@@ -23,6 +23,11 @@ and compile-verified but not yet exercised end-to-end in production).
   from the repo and its history; `*_export.json` ignored.
 - **S-06** `.env.production` renamed to `.env.production.example` and ignored.
 
+### Deploy fix
+- Added `psycopg[binary]>=3.1`: Railway's `DATABASE_URL` uses the
+  `postgresql+psycopg` (v3) driver, so startup crashed and `/health` never
+  answered.
+
 ### Tests and CI
 - First pytest suite (`backend/tests`, 7 tests) covering S-01 and S-02;
   verified the access tests fail against the old route code.

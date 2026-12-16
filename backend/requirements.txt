@@ -14,6 +14,7 @@ voyageai>=0.2.0
 sqlalchemy>=2.0.0,<3.0.0
 aiosqlite>=0.19.0
 psycopg2-binary>=2.9.0
+psycopg[binary]>=3.1  # Railway DATABASE_URL uses the postgresql+psycopg (v3) driver
 
 # ── Vector DB ──────────────────────────────────────────────────────────────────
 pinecone>=5.0.0
