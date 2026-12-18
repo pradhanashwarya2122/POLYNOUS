@@ -106,3 +106,19 @@ class UsageLog(Base):
     __table_args__ = (
         Index("ix_usage_logs_user_mode", "user_id", "mode"),
     )
+
+
+class SavedDebate(Base):
+    """A finished debate, saved per user so it can be reopened later without
+    re-running it. `payload` is the normalized result the debate page renders
+    (sequential and agentic modes share that shape)."""
+    __tablename__ = "saved_debates"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, nullable=False, index=True)   # user public_id
+    topic = Column(Text, nullable=False)
+    mode = Column(String(20), nullable=False, default="sequential")
+    winner = Column(String(20), nullable=True)
+    for_score = Column(JSON, nullable=True)
+    against_score = Column(JSON, nullable=True)
+    payload = Column(JSON, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
