@@ -7,7 +7,10 @@ import PolynousReport from "./PolynousReport";
 import ReportShell from "./ReportShell";
 import { isDevPreview } from "../devPreview";
 import ScrapeCountControl from "./ScrapeCountControl";
-import { API_BASE_URL } from '../config'
+import { API_BASE_URL, apiFetch } from '../config'
+
+// Last active research, so a reload or reopened tab restores it.
+const ACTIVE_KEY = 'polynous_active_research'
 import NeuralResearchEngine from './NeuralResearchEngine'   // ← NEW
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -912,7 +915,7 @@ function SuggestionCards({ onSelect }) {
 // Strip markdown artifacts the LLM leaves in prose: **bold**, *italic*,
 // leading #/##, stray backticks, orphaned "& UNCERTAINTIES"-style header tails.
 // ─── Landing hero (Code 1 layout) ────────────────────────────────────────────
-function LandingHero({ query, setQuery, onSearch, loading }) {
+function LandingHero({ query, setQuery, onSearch, loading, saved = [], onOpenSaved }) {
   const handlePill = (q) => { setQuery(q); onSearch(q); };
 
   return (
@@ -972,6 +975,24 @@ function LandingHero({ query, setQuery, onSearch, loading }) {
           </div>
         </div>
 
+        {/* Saved research - reopens instantly, no tokens spent */}
+        {saved.length > 0 && (
+          <div style={{ marginBottom:30 }}>
+            <p style={{ fontFamily:"'IBM Plex Sans',sans-serif",fontSize:9,color:C.onSurfaceVariant,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.22em",marginBottom:10 }}>
+              Your saved research
+            </p>
+            <div style={{ display:"flex",flexWrap:"wrap",gap:8 }}>
+              {saved.slice(0, 6).map((h) => (
+                <button key={h.id} onClick={() => onOpenSaved(h)} title={`Open saved report from ${h.date}`}
+                  style={{ maxWidth:320,display:"inline-flex",alignItems:"center",gap:8,background:"rgba(1,15,31,0.7)",border:"1px solid rgba(255,255,255,0.09)",borderRadius:9999,padding:"7px 14px",color:"#c8d8ea",fontFamily:"'Inter',sans-serif",fontSize:12,cursor:"pointer" }}>
+                  <span style={{ fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:C.green }}>{h.confidence}</span>
+                  <span style={{ overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{h.query}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Sources-to-scrape control - applies to this run */}
         <div style={{ marginBottom:26 }}>
           <ScrapeCountControl accent={C.green} />
@@ -1006,6 +1027,7 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
   const [cacheInfo,      setCacheInfo]      = useState(null);
   const [sourceSummaries, setSourceSummaries] = useState([]);
   const [forceFresh,     setForceFresh]     = useState(false);
+  const [historyId,      setHistoryId]      = useState(null);   // reopen a saved run
   const [runNonce,       setRunNonce]       = useState(0);
   const [agentStatus,    setAgentStatus]    = useState("");
   const [agentProgress,  setAgentProgress]  = useState([]);
@@ -1081,6 +1103,9 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
     setTelemetry(null);
     setCacheInfo(null);
     setForceFresh(!!opts.forceFresh);
+    setHistoryId(opts.historyId || null);
+    // Remember the active research so a reload or closed tab brings it back.
+    try { localStorage.setItem(ACTIVE_KEY, JSON.stringify({ query: qText, done: false })); } catch (_) { /* storage full / disabled */ }
     setRunNonce((n) => n + 1);   // guarantees a fresh engine run even for same query
     setAgentProgress([]);
     setAgentStatus("Neural engine engaged");
@@ -1089,6 +1114,27 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
     // Snapshot the query: the engine streams against THIS string, so typing
     // in the search bar afterwards can never re-trigger the pipeline.
     setActiveQuery(qText);
+  };
+
+  // Saved research (server-side, per account, survives reloads and devices).
+  const loadHistory = async () => {
+    try {
+      const res = await apiFetch("/history/research?limit=30");
+      if (!res.ok) return [];
+      const items = ((await res.json()).items || []).map((h) => ({
+        id: h.id, query: h.query, confidence: h.confidence,
+        date: new Date(h.created_at + (h.created_at.endsWith("Z") ? "" : "Z")).toLocaleDateString(),
+      }));
+      setHistory(items);
+      return items;
+    } catch (_) { return []; }
+  };
+  const openSaved = (h) => { setQuery(h.query); startResearch(h.query, { historyId: h.id }); };
+  const deleteSaved = async (h) => {
+    try {
+      const res = await apiFetch(`/history/research/${h.id}`, { method: "DELETE" });
+      if (res.ok) setHistory((prev) => prev.filter((x) => x.id !== h.id));
+    } catch (_) { /* leave the list unchanged */ }
   };
 
   // Rerun the CURRENT query bypassing the research cache (chip button).
@@ -1106,7 +1152,20 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
       autoRanRef.current = true;
       setQuery(q);
       startResearch(q);
+      loadHistory();
+      return;
     }
+    // No explicit query: load saved research and restore the last active one,
+    // so a refresh or reopened tab lands back on the report, not an empty box.
+    let active = null;
+    try { active = JSON.parse(localStorage.getItem(ACTIVE_KEY) || "null"); } catch (_) { active = null; }
+    loadHistory().then((items) => {
+      if (autoRanRef.current || !active || !active.query) return;
+      autoRanRef.current = true;
+      const saved = items.find((h) => h.query.trim().toLowerCase() === active.query.trim().toLowerCase());
+      if (saved) openSaved(saved);
+      else setQuery(active.query);   // run was interrupted before it finished: keep the question
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1129,7 +1188,7 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
     );
   }
 
-  const handleNew  = () => { setAnswer(""); setQuery(""); setActiveQuery(""); setSources([]); setConfidence(0); setEngineCollapsed(false); setEngineDone(false); };
+  const handleNew  = () => { try { localStorage.removeItem(ACTIVE_KEY); } catch (_) { /* ignore */ } setAnswer(""); setQuery(""); setActiveQuery(""); setSources([]); setConfidence(0); setEngineCollapsed(false); setEngineDone(false); };
   const handleCopy = () => { navigator.clipboard.writeText(answer); };
   const confColor  = (v) => v>=80?C.green:v>=60?C.amber:C.crimson;
   const sidebarW   = sidebarCollapsed ? 56 : 320;
@@ -1146,7 +1205,7 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
 
         {/* Landing state - full-height Code 1 hero */}
         {!loading && !answer && (
-          <LandingHero query={query} setQuery={setQuery} onSearch={startResearch} loading={loading} />
+          <LandingHero query={query} setQuery={setQuery} onSearch={startResearch} loading={loading} saved={history} onOpenSaved={openSaved} />
         )}
 
         {/* --- UPDATED: Engine stays visible during loading AND after answer (collapsible) --- */}
@@ -1225,6 +1284,7 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
                 responseStyle={userStyle}
                 streaming={streamingOn}
                 forceFresh={forceFresh}
+                historyId={historyId}
                 onComplete={(data) => {
                   const finalAnswer = data?.final_answer || "";
                   // Prefer the structured computed confidence (also present on
@@ -1245,11 +1305,9 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
                   setLoading(false);
                   setAgentStatus("");
                   setEngineDone(true);
-                  setHistory((prev) => [{
-                    query: activeQuery,
-                    confidence: confScore,
-                    date: new Date().toLocaleDateString(),
-                  }, ...prev].slice(0, 10));
+                  try { localStorage.setItem(ACTIVE_KEY, JSON.stringify({ query: activeQuery, done: true })); } catch (_) { /* ignore */ }
+                  // The backend saves the run right after the final patch; give it a moment.
+                  setTimeout(loadHistory, 1500);
                   // Give the collapse animation a beat, then glide to the report.
                   setTimeout(() => setEngineCollapsed(true), 250);
                   setTimeout(() => {
@@ -1309,11 +1367,15 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
             {/* History */}
             {history.length>0 && (
               <div style={{ maxWidth:860,margin:"48px auto 0",paddingTop:28,borderTop:"1px solid "+C.white10 }}>
-                <h3 style={{ fontFamily:"'Sora',sans-serif",fontSize:16,fontWeight:700,color:"#fff",marginBottom:14 }}>Research History</h3>
+                <h3 style={{ fontFamily:"'Sora',sans-serif",fontSize:16,fontWeight:700,color:"#fff",marginBottom:14 }}>Saved research</h3>
                 <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10 }}>
                   {history.map((h,i)=>(
-                    <div key={i} className="history-card" onClick={()=>{setQuery(h.query);startResearch(h.query);}}
-                      style={{ background:"rgba(5,20,36,0.7)",backdropFilter:"blur(20px)",border:"1px solid "+C.white10,borderRadius:10,padding:12,cursor:"pointer",transition:"all 0.2s" }}>
+                    <div key={h.id || i} className="history-card" role="button" tabIndex={0} title="Open saved report (no tokens spent)"
+                      onClick={()=>openSaved(h)} onKeyDown={e=>{ if (e.key==="Enter") openSaved(h); }}
+                      style={{ position:"relative",background:"rgba(5,20,36,0.7)",backdropFilter:"blur(20px)",border:"1px solid "+C.white10,borderRadius:10,padding:12,cursor:"pointer",transition:"all 0.2s" }}>
+                      <button aria-label={`Delete saved research: ${h.query}`} title="Delete"
+                        onClick={e=>{ e.stopPropagation(); deleteSaved(h); }}
+                        style={{ position:"absolute",top:6,right:6,background:"transparent",border:"none",color:C.textSecondary,cursor:"pointer",fontSize:14,lineHeight:1,padding:4 }}>×</button>
                       <div style={{ fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:confColor(h.confidence),marginBottom:4 }}>{h.confidence}% confidence</div>
                       <div style={{ fontFamily:"'Inter',sans-serif",fontSize:13,color:"#ccc",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{h.query}</div>
                       <div style={{ fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:C.textSecondary,marginTop:4 }}>{h.date}</div>

@@ -169,6 +169,8 @@ app.include_router(growth_router)
 app.include_router(debate_agentic_router)
 from app.routes.shares import router as shares_router
 app.include_router(shares_router)
+from app.routes.history import router as history_router
+app.include_router(history_router)
 register_exception_handlers(app)
 
 

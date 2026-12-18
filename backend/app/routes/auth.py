@@ -125,6 +125,7 @@ def create_refresh_token(user_id: int, public_id: str, email: str,
         "iat": now,
         "exp": expire,
         "type": "refresh",
+        "rem": bool(days and days > REFRESH_TOKEN_EXPIRE_DAYS),  # remember-me
         "jti": str(uuid.uuid4())
     }
     
@@ -426,13 +427,18 @@ async def refresh(request: Request, response: Response, db: Session = Depends(ge
         raise HTTPException(status_code=401, detail="User not found")
     
     new_access_token = create_access_token(user.id, user.public_id, user.email)
-    new_refresh_token = create_refresh_token(user.id, user.public_id, user.email)
-    
-    # ✅ FIXED: Set new refresh token cookie with cross-domain support
-    set_refresh_cookie(response, new_refresh_token)
-    
+    # Keep the "Keep Synapse Active" 30-day window across refreshes instead of
+    # silently shrinking every session back to 7 days.
+    days = 30 if payload.get("rem") else None
+    new_refresh_token = create_refresh_token(user.id, user.public_id, user.email, days=days)
+    set_refresh_cookie(response, new_refresh_token, days=days)
+
+    # The rotated refresh token is also returned in the body: browsers that
+    # block the cross-site cookie (frontend and API on different domains) rely
+    # on the copy the frontend keeps in localStorage.
     return {
         "access_token": new_access_token,
+        "refresh_token": new_refresh_token,
         "token_type": "bearer",
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60
     }

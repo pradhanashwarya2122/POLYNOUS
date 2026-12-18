@@ -7,6 +7,34 @@ and compile-verified but not yet exercised end-to-end in production).
 
 ---
 
+## [Unreleased] Sessions, saved research, action dock
+
+### Staying signed in
+- Research and debate streams now refresh an about-to-expire token before
+  starting. Previously an expired token made the backend run them as "guest",
+  so they never reached the user's graph, memory or analytics.
+- Only a definitive 401/403 from `/auth/refresh` signs the user out; a network
+  error or 5xx (for example during a redeploy) no longer wipes the session.
+- `/auth/refresh` returns the rotated refresh token and keeps the 30-day
+  "Keep Synapse Active" window; the keep-alive sends the stored token as a
+  fallback for blocked cross-site cookies and also refreshes when the tab
+  regains focus.
+- A configured but short `JWT_SECRET` is honoured outside production instead
+  of being replaced by a random per-restart secret.
+
+### Saved research
+- New `GET /history/research` and `DELETE /history/research/{id}` (owner only),
+  backed by the existing per-user `research_cache` table, with no 24h limit.
+- `/ask-visual` accepts `history_id` to reopen a saved report without spending
+  tokens, and reports the saved id after each run.
+- Research page: saved research on the landing screen and below each report;
+  a reload or reopened tab restores the last research instead of an empty box.
+
+### Report action dock
+- The Share / Debate / Lens / Chain / Graph (and debate) actions now sit behind
+  one collapsible "Actions" button rendered at page level, instead of five
+  always-open buttons that stretched across and covered the report.
+
 ## [Unreleased] POLYNOUS 2.0 audit, pass 1
 
 - Added `AUDIT.md`: architecture snapshot and prioritized findings (3 P0 security

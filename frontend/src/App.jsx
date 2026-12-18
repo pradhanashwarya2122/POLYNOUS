@@ -92,7 +92,7 @@ import AuthPage from './components/AuthPage';
 import OAuthCallback from './components/OAuthCallback';
 import NavDock from './components/NavDock';
 import AdminLauncher from './components/AdminLauncher';
-import { API_BASE_URL } from './config';
+import { API_BASE_URL, refreshSession } from './config';
 
 // ═══════════════════════════════════════════════════════════════
 // INITIAL AUTH STATE - Safe, non‑destructive localStorage check
@@ -171,24 +171,15 @@ export default function App() {
   useEffect(() => {
     const token = localStorage.getItem('polynous_token') || ''
     if (!isLoggedIn || token.startsWith('guest_')) return
-    let cancelled = false
-    const refresh = async () => {
-      try {
-        const r = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: 'POST', credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-        })
-        if (!r.ok || cancelled) return
-        const d = await r.json().catch(() => ({}))
-        if (d.access_token) {
-          localStorage.setItem('polynous_token', d.access_token)
-          window.__POLYNOUS_ACCESS_TOKEN__ = d.access_token
-        }
-      } catch (_) { /* offline / transient - leave the existing token in place */ }
-    }
+    // Shared refresh: sends the stored refresh token as a fallback for blocked
+    // cross-site cookies and stores the rotated tokens. Errors never log out here.
+    const refresh = () => { refreshSession().catch(() => {}) }
     refresh()                                   // immediately on mount / login
     const id = setInterval(refresh, 12 * 60 * 1000)   // before the 15-min expiry
-    return () => { cancelled = true; clearInterval(id) }
+    // Background tabs throttle timers, so refresh as soon as the tab is back.
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible) }
   }, [isLoggedIn])
 
   // Load saved preferences for RETURNING users too (previously this only ran on

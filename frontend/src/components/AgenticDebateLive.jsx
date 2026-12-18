@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE_URL, getAuthToken } from "../config";
+import { API_BASE_URL, getValidToken } from "../config";
 import "./AgenticDebateLive.css";
 
 /*
@@ -79,9 +79,13 @@ export default function AgenticDebateLive({ topic, onComplete, onError }) {
 
   useEffect(() => {
     if (!topic) return;
-    const tok = getAuthToken();
+    let es = null;
+    let cancelled = false;
+    (async () => {
+    const tok = await getValidToken();
+    if (cancelled) return;
     const url = `${API_BASE_URL}/debate/agentic/stream?topic=${encodeURIComponent(topic)}${tok ? "&token=" + encodeURIComponent(tok) : ""}`;
-    const es = new EventSource(url);
+    es = new EventSource(url);
     esRef.current = es;
 
     es.addEventListener("docs", (e) => {
@@ -130,7 +134,8 @@ export default function AgenticDebateLive({ topic, onComplete, onError }) {
       // we haven't already received a verdict.
       if (esRef.current && esRef.current.readyState === 2 /* CLOSED */) return;
     };
-    return () => { try { es.close(); } catch (_) {} };
+    })();
+    return () => { cancelled = true; try { es && es.close(); } catch (_) {} };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic]);
 

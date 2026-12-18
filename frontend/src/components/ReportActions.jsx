@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE_URL, getAuthToken } from "../config";
 import "./ReportActions.css";
+import { createPortal } from "react-dom";
 
 /*
  * ReportActions — floating action dock for a completed research report.
@@ -242,14 +243,56 @@ function ChainModal({ open, onClose, ctx, onRun }) {
   );
 }
 
+/* ---------------- Collapsible action dock (shared with DebateActions) ----------------
+   Rendered into <body> through a portal: report pages use transformed
+   containers, and position:fixed inside a transformed ancestor stops being
+   viewport-fixed (the dock then stretched across and covered the report).
+   Collapsed by default so it never sits on top of content. */
+export function ActionDock({ costLabel, cost, tokens, children }) {
+  const [mounted, setMounted] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const t = setTimeout(() => setMounted(true), 220);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setExpanded(false); };
+    const onKey = (e) => { if (e.key === "Escape") setExpanded(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [expanded]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div ref={ref} className={"ra-dock" + (mounted ? " is-open" : "") + (expanded ? " is-expanded" : "")} data-print-hide>
+      {expanded && (
+        <div className="ra-dock-menu" role="menu" onClick={() => setExpanded(false)}>
+          {(cost != null || tokens != null) && (
+            <div className="ra-cost-chip" title="What this run actually cost">
+              <span className="ra-cost-lbl">{costLabel}</span>
+              <span className="ra-cost-val">
+                {cost ? "$" + Number(cost).toFixed(4) : (tokens ? Number(tokens).toLocaleString() + " tok" : "free")}
+              </span>
+            </div>
+          )}
+          {children}
+        </div>
+      )}
+      <button className="ra-dock-btn ra-dock-toggle" aria-expanded={expanded} aria-haspopup="menu"
+        onClick={() => setExpanded((v) => !v)}>
+        <span className="ra-dock-glyph">{expanded ? "×" : "+"}</span>
+        <span className="ra-dock-lbl">{expanded ? "Close" : "Actions"}</span>
+      </button>
+    </div>,
+    document.body
+  );
+}
+
 /* ---------------- Dock ---------------- */
 export default function ReportActions({ ctx, onRunQuery }) {
   const [which, setWhich] = useState(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setOpen(true), 220);
-    return () => clearTimeout(t);
-  }, []);
   const handleChainRun = (q) => {
     setWhich(null);
     if (typeof onRunQuery === "function") onRunQuery(q);
@@ -278,15 +321,7 @@ export default function ReportActions({ ctx, onRunQuery }) {
   };
   return (
     <>
-      <div className={"ra-dock" + (open ? " is-open" : "")} data-print-hide>
-        {(cost != null || tokens != null) && (
-          <div className="ra-cost-chip" title="What this run actually cost">
-            <span className="ra-cost-lbl">This run</span>
-            <span className="ra-cost-val">
-              {cost ? "$" + Number(cost).toFixed(4) : (tokens ? Number(tokens).toLocaleString() + " tok" : "free")}
-            </span>
-          </div>
-        )}
+      <ActionDock costLabel="This run" cost={cost} tokens={tokens}>
         <button className="ra-dock-btn ra-dock-share" onClick={shareReport}>
           <span className="ra-dock-glyph">⇪</span>
           <span className="ra-dock-lbl">Share report</span>
@@ -312,7 +347,7 @@ export default function ReportActions({ ctx, onRunQuery }) {
             <span className="ra-dock-lbl">See in graph</span>
           </button>
         )}
-      </div>
+      </ActionDock>
       <DebateModal open={which === "debate"} onClose={() => setWhich(null)} ctx={ctx} />
       <PerspectiveModal open={which === "persp"} onClose={() => setWhich(null)} ctx={ctx} />
       <ChainModal open={which === "chain"} onClose={() => setWhich(null)} ctx={ctx} onRun={handleChainRun} />
