@@ -7,6 +7,22 @@ and compile-verified but not yet exercised end-to-end in production).
 
 ---
 
+## [Unreleased] Saved debates
+
+- Every finished debate (sequential or agentic) is saved to the user's account:
+  new `saved_debates` table (Alembic migration `a7d2c91e4b10`) and
+  `POST/GET /saved/debates`, `GET/DELETE /saved/debates/{id}`, owner only.
+- Debate Chamber: "Your Saved Debates" below Explore Topics, in the same card
+  and divider style, showing the winner and FOR/AGAINST scores. Opening one
+  shows its report without re-running it; reload restores the open debate.
+- Saved-research endpoints moved from `/history/research` to `/saved/research`:
+  `/history/debates` already existed in `system.py` and silently shadowed the
+  new routes. A test now checks the real app's route table.
+- Reopening saved research no longer hits the API-key gate, so it works for
+  users with no key configured.
+- Saved research on the research landing uses that page's own divider label
+  and pill style.
+
 ## [Unreleased] Sessions, saved research, action dock
 
 ### Staying signed in
@@ -23,7 +39,7 @@ and compile-verified but not yet exercised end-to-end in production).
   of being replaced by a random per-restart secret.
 
 ### Saved research
-- New `GET /history/research` and `DELETE /history/research/{id}` (owner only),
+- New `GET /saved/research` and `DELETE /saved/research/{id}` (owner only),
   backed by the existing per-user `research_cache` table, with no 24h limit.
 - `/ask-visual` accepts `history_id` to reopen a saved report without spending
   tokens, and reports the saved id after each run.

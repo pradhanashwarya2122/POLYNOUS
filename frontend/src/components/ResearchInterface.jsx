@@ -11,6 +11,7 @@ import { API_BASE_URL, apiFetch } from '../config'
 
 // Last active research, so a reload or reopened tab restores it.
 const ACTIVE_KEY = 'polynous_active_research'
+const confColor = (v) => v>=80?C.green:v>=60?C.amber:C.crimson;
 import NeuralResearchEngine from './NeuralResearchEngine'   // ← NEW
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -975,17 +976,24 @@ function LandingHero({ query, setQuery, onSearch, loading, saved = [], onOpenSav
           </div>
         </div>
 
-        {/* Saved research - reopens instantly, no tokens spent */}
+        {/* Saved research - reopens instantly, no tokens spent. Same divider
+            label and pill language as the search bar and suggestions. */}
         {saved.length > 0 && (
           <div style={{ marginBottom:30 }}>
-            <p style={{ fontFamily:"'IBM Plex Sans',sans-serif",fontSize:9,color:C.onSurfaceVariant,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.22em",marginBottom:10 }}>
-              Your saved research
-            </p>
+            <div style={{ display:"flex",alignItems:"center",gap:14,marginBottom:14 }}>
+              <div style={{ flex:1,height:1,background:`linear-gradient(to right, transparent, ${C.greenGlow})` }} />
+              <span style={{ fontFamily:"'IBM Plex Sans',sans-serif",fontSize:9,color:C.green,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.22em",display:"flex",alignItems:"center",gap:6 }}>
+                <Icon name="history" style={{ fontSize:10,color:C.green }} /> YOUR SAVED RESEARCH
+              </span>
+              <div style={{ flex:1,height:1,background:`linear-gradient(to left, transparent, ${C.greenGlow})` }} />
+            </div>
             <div style={{ display:"flex",flexWrap:"wrap",gap:8 }}>
               {saved.slice(0, 6).map((h) => (
-                <button key={h.id} onClick={() => onOpenSaved(h)} title={`Open saved report from ${h.date}`}
-                  style={{ maxWidth:320,display:"inline-flex",alignItems:"center",gap:8,background:"rgba(1,15,31,0.7)",border:"1px solid rgba(255,255,255,0.09)",borderRadius:9999,padding:"7px 14px",color:"#c8d8ea",fontFamily:"'Inter',sans-serif",fontSize:12,cursor:"pointer" }}>
-                  <span style={{ fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:C.green }}>{h.confidence}</span>
+                <button key={h.id} onClick={() => onOpenSaved(h)} title={`Open saved report from ${h.date} (no tokens spent)`}
+                  style={{ maxWidth:330,display:"inline-flex",alignItems:"center",gap:10,background:"rgba(1,15,31,0.85)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.09)",borderRadius:9999,padding:"8px 16px 8px 10px",color:"#c8d8ea",fontFamily:"'Inter',sans-serif",fontSize:12.5,cursor:"pointer",transition:"border-color 0.25s, background 0.25s" }}
+                  onMouseEnter={e=>{ e.currentTarget.style.borderColor="rgba(0,255,71,0.4)"; e.currentTarget.style.background="rgba(0,255,71,0.04)"; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.borderColor="rgba(255,255,255,0.09)"; e.currentTarget.style.background="rgba(1,15,31,0.85)"; }}>
+                  <span style={{ fontFamily:"'JetBrains Mono',monospace",fontSize:10,fontWeight:700,color:confColor(h.confidence),border:`1px solid ${confColor(h.confidence)}44`,borderRadius:9999,padding:"2px 7px",flexShrink:0 }}>{h.confidence}</span>
                   <span style={{ overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{h.query}</span>
                 </button>
               ))}
@@ -1119,7 +1127,7 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
   // Saved research (server-side, per account, survives reloads and devices).
   const loadHistory = async () => {
     try {
-      const res = await apiFetch("/history/research?limit=30");
+      const res = await apiFetch("/saved/research?limit=30");
       if (!res.ok) return [];
       const items = ((await res.json()).items || []).map((h) => ({
         id: h.id, query: h.query, confidence: h.confidence,
@@ -1132,7 +1140,7 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
   const openSaved = (h) => { setQuery(h.query); startResearch(h.query, { historyId: h.id }); };
   const deleteSaved = async (h) => {
     try {
-      const res = await apiFetch(`/history/research/${h.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/saved/research/${h.id}`, { method: "DELETE" });
       if (res.ok) setHistory((prev) => prev.filter((x) => x.id !== h.id));
     } catch (_) { /* leave the list unchanged */ }
   };
@@ -1190,7 +1198,6 @@ export default function PolynousResearch({ user, onNavigate, onLogout }) {
 
   const handleNew  = () => { try { localStorage.removeItem(ACTIVE_KEY); } catch (_) { /* ignore */ } setAnswer(""); setQuery(""); setActiveQuery(""); setSources([]); setConfidence(0); setEngineCollapsed(false); setEngineDone(false); };
   const handleCopy = () => { navigator.clipboard.writeText(answer); };
-  const confColor  = (v) => v>=80?C.green:v>=60?C.amber:C.crimson;
   const sidebarW   = sidebarCollapsed ? 56 : 320;
 
   return (

@@ -362,6 +362,32 @@ async def ask_visual(request: Request, db: Session = Depends(get_db)):
         except Exception:
             pass  # user stays None → guest policy below
 
+    # ── Reopen a saved run (any age, owner only). Nothing is generated, so
+    #    this comes before the free-key, trial and API-key gates: a user with
+    #    no key configured can still read their own saved reports. ──
+    if history_id and user is not None:
+        from app.services import research_cache as _rc
+        try:
+            saved = _rc.get_for_user(db, user.public_id, int(history_id))
+        except (TypeError, ValueError):
+            saved = None
+        if saved is None:
+            raise HTTPException(404, "Saved research not found")
+        saved_patch = {
+            "progress": 100, "elapsedSeconds": 0,
+            "final_answer": saved.final_answer or "", "citations": saved.citations or [],
+            "report": saved.report, "telemetry": saved.telemetry,
+            "cached": True, "cache_age_label": "saved", "history_id": saved.id,
+        }
+        saved_query = saved.query
+
+        async def saved_stream():
+            yield f"data: {json.dumps(init_visual_state(saved_query))}\n\n"
+            yield f"data: {json.dumps({'logs': [{'id': 1, 'agentName': 'Search', 'msg': 'Opened from your saved research, no tokens spent', 'timeStr': '00:00'}]})}\n\n"
+            yield f"data: {json.dumps(saved_patch)}\n\n"
+        return StreamingResponse(saved_stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
     # ── INSTANT FREE KEY: a signed-in user with no key of their own is silently
     #    given a pooled free starter key so they can research immediately, instead
     #    of hitting an "add your API key" wall on their very first run.
@@ -415,18 +441,6 @@ async def ask_visual(request: Request, db: Session = Depends(get_db)):
 
         # ── Research cache (Phase 6): a fresh per-user hit skips the whole
         #    pipeline and streams the stored report back honestly. ──
-        # ── Reopen a saved run from history (any age, owner only, no tokens) ──
-        if history_id and user is not None:
-            from app.services import research_cache as _rc
-            try:
-                saved = _rc.get_for_user(db, user.public_id, int(history_id))
-            except (TypeError, ValueError):
-                saved = None
-            if saved:
-                yield f"data: {json.dumps({'logs': [{'id': 1, 'agentName': 'Search', 'msg': 'Opened from your saved research, no tokens spent', 'timeStr': '00:00'}]})}\n\n"
-                yield f"data: {json.dumps({'progress': 100, 'elapsedSeconds': 0, 'final_answer': saved.final_answer or '', 'citations': saved.citations or [], 'report': saved.report, 'telemetry': saved.telemetry, 'cached': True, 'cache_age_label': 'saved', 'history_id': saved.id})}\n\n"
-                return
-
         if not force_fresh:
             from app.services import research_cache as _rc
             cached = _rc.get_cached(db, cache_user_id, query, provider)

@@ -692,6 +692,48 @@ function shuffle(arr) {
 
 const TOPIC_VISIBLE = 6;
 
+// ─── SAVED DEBATES ───────────────────────────────────────────────────────────
+// Same card language as TopicCards: dark glass card, crimson hairline, Hanken
+// body, JetBrains Mono data. Shows the real verdict and scores of each debate.
+const ACTIVE_DEBATE_KEY = "polynous_active_debate";
+function fmtScore(v) { return typeof v === "number" ? v.toFixed(1) : "-"; }
+function SavedDebates({ items, onOpen, onDelete }) {
+  if (!items.length) return null;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14 }}>
+      {items.slice(0, 9).map((d) => {
+        const winCol = d.winner === "FOR" ? C.green : d.winner === "AGAINST" ? C.crimson : C.purple;
+        return (
+          <div key={d.id} role="button" tabIndex={0} onClick={() => onOpen(d)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(d); }}
+            title="Open saved debate (no tokens spent)"
+            style={{ position: "relative", background: "rgba(14,14,28,0.7)", border: "1px solid rgba(255,32,64,0.12)", borderRadius: 16, padding: "16px 16px 14px", textAlign: "left", cursor: "pointer", backdropFilter: "blur(8px)", transition: "border-color 0.25s, background 0.25s, transform 0.25s, box-shadow 0.25s" }}
+            onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,32,64,0.4)"; e.currentTarget.style.background = "rgba(255,32,64,0.06)"; e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 8px 24px rgba(255,32,64,0.1)"; }}
+            onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,32,64,0.12)"; e.currentTarget.style.background = "rgba(14,14,28,0.7)"; e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 10, letterSpacing: "0.16em", textTransform: "uppercase", color: winCol, fontWeight: 700 }}>
+                {d.winner ? (d.winner === "TIE" ? "Tie" : `${d.winner} wins`) : "Judged"}
+              </span>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 10, color: "var(--text-muted)" }}>
+                {d.mode === "agentic" ? "AGENTIC · " : ""}{d.date}
+              </span>
+            </div>
+            <p style={{ fontFamily: "'Hanken Grotesk',sans-serif", fontSize: 14, color: "#d0d6e8", fontWeight: 500, lineHeight: 1.5, margin: "0 0 12px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: 18 }}>{d.topic}</p>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, fontFamily: "'JetBrains Mono',monospace", fontSize: 12 }}>
+              <span style={{ color: C.green, fontWeight: 700 }}>{fmtScore(d.for_score)}</span>
+              <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)", alignSelf: "center" }} />
+              <span style={{ color: C.crimson, fontWeight: 700 }}>{fmtScore(d.against_score)}</span>
+            </div>
+            <button aria-label={`Delete saved debate: ${d.topic}`} title="Delete"
+              onClick={(e) => { e.stopPropagation(); onDelete(d); }}
+              style={{ position: "absolute", top: 36, right: 10, background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 15, lineHeight: 1, padding: 4 }}>×</button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function TopicCards({ onSelect }) {
   // Personalised: lead with debate propositions from the user's interest mix,
   // then fill from the default pool. Falls back to defaults for new users.
@@ -1763,6 +1805,12 @@ export default function DebateChamber({ user, onNavigate, onLogout, preview = fa
   const globeRef = useRef(null);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
+  const [savedDebates, setSavedDebates] = useState([]);
+  // A reopened saved debate has no live run behind it: the live engine must not
+  // mount (it would start a fresh, paid debate for the same topic).
+  const [fromSaved, setFromSaved] = useState(false);
+  // Debates that came from history are already saved; finished live runs get saved once.
+  const savedResultRef = useRef(null);
 
   useEffect(() => {
     const id = "polynous-global";
@@ -1781,6 +1829,78 @@ export default function DebateChamber({ user, onNavigate, onLogout, preview = fa
 
   const sidebarW = sidebarCollapsed ? 56 : 320;
 
+  // ── Saved debates (server-side, per account) ──────────────────────────────
+  const loadSavedDebates = useCallback(async () => {
+    try {
+      const res = await apiFetch("/saved/debates?limit=30");
+      if (!res.ok) return;
+      const items = ((await res.json()).items || []).map((d) => ({
+        ...d,
+        date: new Date(d.created_at + (d.created_at.endsWith("Z") ? "" : "Z")).toLocaleDateString(),
+      }));
+      setSavedDebates(items);
+    } catch (_) { /* offline: keep the current list */ }
+  }, []);
+
+  const openSavedDebate = useCallback(async (d) => {
+    try {
+      const res = await apiFetch(`/saved/debates/${d.id}`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      savedResultRef.current = data.result;
+      setFromSaved(true);
+      setError("");
+      setLoading(false);
+      setTopic(data.topic);
+      setActiveTopic(data.topic);
+      setResult(data.result);
+      setView("report");
+      try { localStorage.setItem(ACTIVE_DEBATE_KEY, JSON.stringify({ id: d.id })); } catch (_) { /* ignore */ }
+      setTimeout(() => scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 60);
+      return true;
+    } catch (_) { return false; }
+  }, []);
+
+  const deleteSavedDebate = useCallback(async (d) => {
+    try {
+      const res = await apiFetch(`/saved/debates/${d.id}`, { method: "DELETE" });
+      if (res.ok) setSavedDebates((prev) => prev.filter((x) => x.id !== d.id));
+    } catch (_) { /* leave the list unchanged */ }
+  }, []);
+
+  // On load: fetch the list and restore the debate that was open before a
+  // refresh or closed tab, instead of dropping back to an empty arena.
+  useEffect(() => {
+    if (preview) return;
+    loadSavedDebates();
+    let active = null;
+    try { active = JSON.parse(localStorage.getItem(ACTIVE_DEBATE_KEY) || "null"); } catch (_) { active = null; }
+    if (active && active.id) {
+      openSavedDebate({ id: active.id }).then((ok) => {
+        if (!ok) { try { localStorage.removeItem(ACTIVE_DEBATE_KEY); } catch (_) { /* ignore */ } }
+      });
+    }
+  }, [preview, loadSavedDebates, openSavedDebate]);
+
+  // Save each finished live debate once, then remember it as the active one.
+  useEffect(() => {
+    if (preview || loading || !result || !result.verdict || !activeTopic) return;
+    if (savedResultRef.current === result) return;
+    savedResultRef.current = result;
+    (async () => {
+      try {
+        const res = await apiFetch("/saved/debates", {
+          method: "POST",
+          body: JSON.stringify({ topic: activeTopic, mode: result.mode === "agentic" ? "agentic" : "sequential", result }),
+        });
+        if (!res.ok) return;
+        const { id } = await res.json();
+        try { localStorage.setItem(ACTIVE_DEBATE_KEY, JSON.stringify({ id })); } catch (_) { /* ignore */ }
+        loadSavedDebates();
+      } catch (_) { /* not signed in / offline: the debate still shows, just unsaved */ }
+    })();
+  }, [preview, loading, result, activeTopic, loadSavedDebates]);
+
   // Both engines stay mounted. Sequential mode uses the streaming
   // NeuralResearchEngine (SSE from /debate-visual). Agentic mode uses the
   // AgenticDebateLive component (SSE from /debate/agentic/stream). Either
@@ -1793,6 +1913,8 @@ export default function DebateChamber({ user, onNavigate, onLogout, preview = fa
     setError("");
     setView("report");
     setActiveTopic(q.trim());
+    setFromSaved(false);
+    try { localStorage.removeItem(ACTIVE_DEBATE_KEY); } catch (_) { /* ignore */ }
     setAgentStatus(agenticMode ? "Agentic state machine streaming..." : "");
   }, [loading, agenticMode]);
 
@@ -1874,7 +1996,7 @@ export default function DebateChamber({ user, onNavigate, onLogout, preview = fa
   const handleBeginDebate = () => fireDebate(topic);
   const handleTopicSelect = (l) => { setTopic(l); fireDebate(l); };
   const handleKeyDown = (e) => { if (e.key === "Enter") handleBeginDebate(); };
-  const handleNewDebate = () => { setResult(null); setError(""); setTopic(""); setActiveTopic(""); setTimeout(() => inputRef.current?.focus(), 100); };
+  const handleNewDebate = () => { try { localStorage.removeItem(ACTIVE_DEBATE_KEY); } catch (_) { /* ignore */ } setFromSaved(false); setResult(null); setError(""); setTopic(""); setActiveTopic(""); setTimeout(() => inputRef.current?.focus(), 100); };
 
   const verdict = result?.verdict;
   const winColor = verdict?.winner === "FOR" ? C.green : verdict?.winner === "AGAINST" ? C.crimson : C.purple;
@@ -2000,7 +2122,7 @@ export default function DebateChamber({ user, onNavigate, onLogout, preview = fa
                 Kept mounted after completion so the user can flip back to it
                 from the report WITHOUT re-running the pipeline. Hidden (not
                 unmounted) in report view. */}
-            {(loading || result) && (
+            {(loading || (result && !fromSaved)) && (
               // Full-bleed: escape the scroll container's 52px side padding so
               // the engine (and its hero band) runs edge to edge.
               <div
@@ -2053,11 +2175,25 @@ export default function DebateChamber({ user, onNavigate, onLogout, preview = fa
               </Reveal>
             )}
 
+            {/* ─── SAVED DEBATES ─────────────────────────────────────── */}
+            {!result && !loading && savedDebates.length > 0 && (
+              <Reveal animation="fadeUp" delay={460}>
+                <div style={{ marginTop: 34, marginBottom: 20 }}>
+                  <div className="explore-line" style={{ textAlign: "center", marginBottom: 22 }}>
+                    <span style={{ background: C.void, padding: "0 18px", color: C.crimson, fontSize: 13, fontWeight: 700, fontFamily: "'JetBrains Mono',monospace", letterSpacing: "0.18em", textTransform: "uppercase", position: "relative", zIndex: 1 }}>
+                      Your Saved Debates
+                    </span>
+                  </div>
+                  <SavedDebates items={savedDebates} onOpen={openSavedDebate} onDelete={deleteSavedDebate} />
+                </div>
+              </Reveal>
+            )}
+
             {/* ─── DEBATE RESULTS ────────────────────────────────────── */}
             {result && verdict && !loading && view === "report" && (
               <div style={{ animation: "fadeUp 0.5s ease both", paddingBottom: 40 }}>
                 <div className="debate-report-toolbar" data-print-hide style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-                  <button onClick={showEngineView} style={{ padding: "8px 18px", borderRadius: 30, border: "1px solid rgba(168,85,247,0.3)", background: "rgba(168,85,247,0.07)", color: C.purple, cursor: "pointer", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", display: "flex", alignItems: "center", gap: 5 }}><Icon name="expand_less" style={{ fontSize: 15 }} /> View Live Engine</button>
+                  {!fromSaved && <button onClick={showEngineView} style={{ padding: "8px 18px", borderRadius: 30, border: "1px solid rgba(168,85,247,0.3)", background: "rgba(168,85,247,0.07)", color: C.purple, cursor: "pointer", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", display: "flex", alignItems: "center", gap: 5 }}><Icon name="expand_less" style={{ fontSize: 15 }} /> View Live Engine</button>}
                   <button onClick={handleNewDebate} style={{ padding: "8px 18px", borderRadius: 30, border: "1px solid rgba(255,32,64,0.28)", background: "rgba(255,32,64,0.06)", color: C.crimson, cursor: "pointer", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", display: "flex", alignItems: "center", gap: 5 }}><Icon name="refresh" style={{ fontSize: 13 }} /> New Debate</button>
                   <button onClick={() => { const b = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "debate.json"; a.click(); }} style={{ padding: "8px 18px", borderRadius: 30, border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.02)", color: "#aaa", cursor: "pointer", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}><Icon name="download" style={{ fontSize: 13 }} /> Export JSON</button>
                 </div>
