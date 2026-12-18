@@ -23,6 +23,11 @@ def _load_secret() -> str:
         raise RuntimeError(
             f"JWT_SECRET must be set to at least {MIN_SECRET_LENGTH} characters in production."
         )
+    if secret:
+        # A configured secret must be honoured even if short: replacing it with a
+        # random per-process value would sign everyone out on every restart.
+        logger.warning("JWT_SECRET is shorter than %d chars; use a longer one.", MIN_SECRET_LENGTH)
+        return secret
     logger.warning(
         "JWT_SECRET missing or shorter than %d chars; using a random per-process secret. "
         "Tokens will not survive a restart.",

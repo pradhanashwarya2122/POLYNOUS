@@ -7,33 +7,98 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 // ── Token-refresh coordination ──────────────────────────────────────────
-// Prevents a wall of /auth/refresh 401s: concurrent 401s reuse one in-flight
-// refresh, and after a failure we back off for a short window.
+// One refresh at a time: concurrent callers share the same in-flight promise,
+// which resolves to a plain {ok, status, accessToken} object (never a Response,
+// whose body can only be read once). Rotated tokens are stored here, in one
+// place. A failed refresh backs off for 30s so we never spam /auth/refresh.
 let _refreshInFlight = null;
 let _refreshFailedUntil = 0;
 function _refreshBlockedUntil() {
   return Date.now() < _refreshFailedUntil;
 }
+function _storeTokens(access, refresh) {
+  if (access) {
+    localStorage.setItem('polynous_token', access);
+    window.__POLYNOUS_ACCESS_TOKEN__ = access;
+  }
+  if (refresh) {
+    localStorage.setItem('polynous_refresh_token', refresh);
+    window.__POLYNOUS_REFRESH_TOKEN__ = refresh;
+  }
+}
 async function _sharedRefresh() {
   if (_refreshInFlight) return _refreshInFlight;
-  // Send the stored refresh token as a Bearer header too — the backend accepts
-  // it there as a fallback for when the cross-site refresh COOKIE is blocked
-  // (Safari/iOS/third-party-cookie blocking) or lost on a hard page reload.
-  // This is the key fix for "signed out too often".
+  // The stored refresh token goes in a Bearer header too, because browsers that
+  // block the cross-site refresh cookie would otherwise sign the user out.
   const stored = localStorage.getItem('polynous_refresh_token') || window.__POLYNOUS_REFRESH_TOKEN__ || '';
   _refreshInFlight = fetch(`${API_BASE_URL}/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...(stored ? { Authorization: `Bearer ${stored}` } : {}) },
   })
-    .then((res) => {
-      if (!res.ok) _refreshFailedUntil = Date.now() + 30000; // back off 30s
-      return res;
+    .then(async (res) => {
+      if (!res.ok) {
+        _refreshFailedUntil = Date.now() + 30000;
+        return { ok: false, status: res.status, accessToken: null };
+      }
+      const data = await res.json().catch(() => ({}));
+      _storeTokens(data.access_token, data.refresh_token);
+      return { ok: !!data.access_token, status: res.status, accessToken: data.access_token || null };
     })
-    .catch(() => null)
+    // Network error / server down (e.g. a redeploy): NOT an expired session.
+    .catch(() => ({ ok: false, status: 0, accessToken: null }))
     .finally(() => { _refreshInFlight = null; });
   return _refreshInFlight;
 }
+
+/** True only when the server definitively rejected the refresh token. */
+function _sessionTrulyExpired(result) {
+  return result && (result.status === 401 || result.status === 403);
+}
+
+/** Refresh the session now. Returns the shared result object. */
+export function refreshSession() {
+  return _sharedRefresh();
+}
+
+function _tokenExpiresInMs(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload.exp * 1000 - Date.now();
+  } catch {
+    return Infinity; // not a JWT (e.g. guest token): leave it alone
+  }
+}
+
+/**
+ * Access token that is valid for at least the next 2 minutes, refreshing first
+ * if needed. Use this for raw fetch/EventSource calls (the research and debate
+ * streams): an expired token there makes the backend treat the run as a guest,
+ * so it never reaches the user's history, graph, memory or analytics.
+ */
+export async function getValidToken() {
+  const token = localStorage.getItem('polynous_token') || window.__POLYNOUS_ACCESS_TOKEN__ || '';
+  if (!token || token.startsWith('guest_')) return token;
+  if (_tokenExpiresInMs(token) > 120000) return token;
+  const result = await _sharedRefresh();
+  return (result && result.accessToken) || token;
+}
+
+function _expireSession() {
+  try {
+    toast.error('Session expired', {
+      id: 'session-expired',
+      description: 'Please sign in again to continue.',
+    });
+  } catch (_) { /* toast host may not be mounted yet */ }
+  localStorage.removeItem('polynous_token');
+  localStorage.removeItem('polynous_refresh_token');
+  localStorage.removeItem('polynous_user');
+  delete window.__POLYNOUS_ACCESS_TOKEN__;
+  delete window.__POLYNOUS_REFRESH_TOKEN__;
+  setTimeout(() => { if (!window.location.pathname.startsWith('/auth')) window.location.href = '/auth'; }, 1100);
+}
+export { _expireSession as expireSession };
 
 /**
  * Wrapper around fetch that:
@@ -44,7 +109,7 @@ async function _sharedRefresh() {
  * - handles 500 errors gracefully
  */
 export async function apiFetch(url, options = {}) {
-  const token = localStorage.getItem('polynous_token');
+  const token = await getValidToken();
 
   const headers = {
     'Content-Type': 'application/json',
@@ -70,41 +135,18 @@ export async function apiFetch(url, options = {}) {
     // single in-flight refresh, and a recent failure is cached briefly, so we
     // never spam /auth/refresh (which produced a wall of console 401s).
     if (response.status === 401 && token && !isGuest && !_refreshBlockedUntil()) {
-      const refreshResponse = await _sharedRefresh();
-
-      if (refreshResponse && refreshResponse.ok) {
-        const data = await refreshResponse.json();
-        const newToken = data.access_token;
-        if (data.refresh_token) {
-          localStorage.setItem('polynous_refresh_token', data.refresh_token);
-          window.__POLYNOUS_REFRESH_TOKEN__ = data.refresh_token;
-        }
-
-        if (newToken) {
-          localStorage.setItem('polynous_token', newToken);
-          window.__POLYNOUS_ACCESS_TOKEN__ = newToken;
-
-          // Retry original request with new token
-          headers['Authorization'] = `Bearer ${newToken}`;
-          response = await fetch(`${API_BASE_URL}${url}`, {
-            ...options,
-            headers,
-            credentials: 'include',
-          });
-        }
-      } else {
-        // Refresh genuinely failed → the session has expired. Tell the user
-        // clearly (instead of a silent redirect), then send them to sign in.
-        try {
-          toast.error('Session expired', {
-            id: 'session-expired',
-            description: 'Please sign in again to continue.',
-          });
-        } catch (_) { /* toast host may not be mounted yet */ }
-        localStorage.clear();
-        delete window.__POLYNOUS_ACCESS_TOKEN__;
-        delete window.__POLYNOUS_REFRESH_TOKEN__;
-        setTimeout(() => { if (!window.location.pathname.startsWith('/auth')) window.location.href = '/auth'; }, 1100);
+      const result = await _sharedRefresh();
+      if (result.ok) {
+        headers['Authorization'] = `Bearer ${result.accessToken}`;
+        response = await fetch(`${API_BASE_URL}${url}`, {
+          ...options,
+          headers,
+          credentials: 'include',
+        });
+      } else if (_sessionTrulyExpired(result)) {
+        // Only a definitive 401/403 from /auth/refresh signs the user out.
+        // A network error or 5xx (e.g. the API redeploying) keeps the session.
+        _expireSession();
         throw new Error('Session expired');
       }
     }

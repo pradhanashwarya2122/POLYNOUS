@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { deepMerge } from "./deepMerge";
+import { getValidToken } from "../../config";
 
 // Shared SSE-over-fetch hook for the live engines (Phase 7). Both
 // NeuralResearchEngine (/ask-visual) and DebateEngine (/debate-visual)
@@ -39,10 +40,10 @@ export function useLiveStream(apiUrl, query, options = {}) {
       startedRef.current = true;
 
       try {
-        const token =
-          (typeof localStorage !== "undefined" && localStorage.getItem("polynous_token")) ||
-          (typeof window !== "undefined" && window.__POLYNOUS_ACCESS_TOKEN__) ||
-          "";
+        // Refresh first if the token is about to expire: an expired token makes
+        // the backend run this as a guest, so it would not be saved to the
+        // user's history, knowledge graph, memory or analytics.
+        const token = await getValidToken();
 
         const res = await fetch(apiUrl, {
           method: "POST",

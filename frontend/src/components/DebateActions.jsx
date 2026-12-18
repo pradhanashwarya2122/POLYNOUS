@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE_URL, getAuthToken } from "../config";
 import "./ReportActions.css";
+import { ActionDock } from "./ReportActions";
 import "./DebateActions.css";
 
 /*
@@ -563,24 +564,11 @@ function RejudgeModal({ open, onClose, ctx }) {
 /* ---------------- Dock ---------------- */
 export default function DebateActions({ ctx }) {
   const [which, setWhich] = useState(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setOpen(true), 240);
-    return () => clearTimeout(t);
-  }, []);
   const cost = ctx && ctx.cost;
   const tokens = ctx && ctx.tokens;
   return (
     <>
-      <div className={"ra-dock" + (open ? " is-open" : "")} data-print-hide>
-        {(cost != null || tokens != null) && (
-          <div className="ra-cost-chip" title="What this debate actually cost">
-            <span className="ra-cost-lbl">This debate</span>
-            <span className="ra-cost-val">
-              {cost ? "$" + Number(cost).toFixed(4) : (tokens ? Number(tokens).toLocaleString() + " tok" : "free")}
-            </span>
-          </div>
-        )}
+      <ActionDock costLabel="This debate" cost={cost} tokens={tokens}>
         <button className="ra-dock-btn" onClick={() => setWhich("cx")}>
           <span className="ra-dock-glyph">?</span>
           <span className="ra-dock-lbl">Cross-examine</span>
@@ -597,7 +585,7 @@ export default function DebateActions({ ctx }) {
           <span className="ra-dock-glyph">↗</span>
           <span className="ra-dock-lbl">Share verdict</span>
         </button>
-      </div>
+      </ActionDock>
       <CrossExamModal open={which === "cx"} onClose={() => setWhich(null)} ctx={ctx} />
       <ReplayModal open={which === "rp"} onClose={() => setWhich(null)} ctx={ctx} />
       <RejudgeModal open={which === "rj"} onClose={() => setWhich(null)} ctx={ctx} />

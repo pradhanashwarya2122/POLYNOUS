@@ -324,6 +324,7 @@ async def ask_visual(request: Request, db: Session = Depends(get_db)):
     query = body.get("query", "")
     response_style = body.get("response_style", "")
     force_fresh = bool(body.get("force_fresh", False))   # rerun bypassing cache
+    history_id = body.get("history_id")                   # reopen a saved run
 
     # ── Sanitize (same policy as /ask and /ask-stream) ──
     if not query or not is_safe_input(query):
@@ -414,6 +415,18 @@ async def ask_visual(request: Request, db: Session = Depends(get_db)):
 
         # ── Research cache (Phase 6): a fresh per-user hit skips the whole
         #    pipeline and streams the stored report back honestly. ──
+        # ── Reopen a saved run from history (any age, owner only, no tokens) ──
+        if history_id and user is not None:
+            from app.services import research_cache as _rc
+            try:
+                saved = _rc.get_for_user(db, user.public_id, int(history_id))
+            except (TypeError, ValueError):
+                saved = None
+            if saved:
+                yield f"data: {json.dumps({'logs': [{'id': 1, 'agentName': 'Search', 'msg': 'Opened from your saved research, no tokens spent', 'timeStr': '00:00'}]})}\n\n"
+                yield f"data: {json.dumps({'progress': 100, 'elapsedSeconds': 0, 'final_answer': saved.final_answer or '', 'citations': saved.citations or [], 'report': saved.report, 'telemetry': saved.telemetry, 'cached': True, 'cache_age_label': 'saved', 'history_id': saved.id})}\n\n"
+                return
+
         if not force_fresh:
             from app.services import research_cache as _rc
             cached = _rc.get_cached(db, cache_user_id, query, provider)
@@ -545,12 +558,14 @@ async def ask_visual(request: Request, db: Session = Depends(get_db)):
         # ── Store in research cache for 24h (Phase 6) — per user, best-effort ──
         try:
             from app.services import research_cache as _rc
-            _rc.store(db, cache_user_id, query, provider,
+            saved_id = _rc.store(db, cache_user_id, query, provider,
                       final_answer=state.get("final_answer", ""),
                       report=state.get("report"),
                       citations=state.get("citations", []),
                       confidence=run_confidence,
                       telemetry=telemetry)
+            if saved_id and user is not None:
+                yield f"data: {json.dumps({'history_id': saved_id})}\n\n"
         except Exception as e:
             print(f"⚠️ research_cache store failed: {e}")
 
