@@ -329,8 +329,8 @@ def _extract_entities(query: str) -> list:
     except Exception as e:
         logger.warning("Entity extraction failed, using keyword fallback: %s", e)
 
-    words = query.lower().replace('?', '').split()
-    return [w for w in words if len(w) > 3][:5]
+    from app.knowledge_graph.topics import extract_topics
+    return extract_topics(query)[:5]
 
 
 # ============================================================

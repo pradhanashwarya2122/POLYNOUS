@@ -6,7 +6,7 @@
 # the old dual-User-model hazard (two `User` classes for table "users" on two
 # different Bases with divergent columns).
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, scoped_session
+from sqlalchemy.orm import sessionmaker
 import os
 from datetime import datetime
 
@@ -29,10 +29,11 @@ if DATABASE_URL:
     if DATABASE_URL.startswith("sqlite"):
         engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
     else:
-        # Assume PostgreSQL (or compatible) – enable SSL and pooling
+        # Assume PostgreSQL (or compatible): SSL required unless the URL sets
+        # its own sslmode (e.g. ?sslmode=disable for a local dev server).
         engine = create_engine(
             DATABASE_URL,
-            connect_args={"sslmode": "require"},
+            connect_args={} if "sslmode=" in DATABASE_URL else {"sslmode": "require"},
             pool_size=5,
             max_overflow=10,
             pool_pre_ping=True,
@@ -44,20 +45,28 @@ else:
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
     print("⚠️  No DATABASE_URL set, using local SQLite")
 
-print(f"🗄️  Database URL (masked): {DATABASE_URL}")
+def _mask_db_url(url: str) -> str:
+    """Hide the password: this line goes to the host's logs on every boot."""
+    import re as _re
+    return _re.sub(r"(://[^:/@]+):[^@]*@", r"\1:***@", url)
+
+
+print(f"🗄️  Database URL (masked): {_mask_db_url(DATABASE_URL)}")
 
 # ============================================================
 # SESSION FACTORY
 # ============================================================
-SessionLocal = scoped_session(
-    sessionmaker(
-        autocommit=False,
-        autoflush=False,
-        bind=engine,
-        expire_on_commit=False,
-    )
+# A plain sessionmaker: every SessionLocal() is a NEW session. A thread-local
+# scoped_session was wrong here: async endpoints and the auth middleware all run
+# on the event-loop thread, so concurrent requests shared one session and closed
+# it under each other (IllegalStateChangeError, and users briefly seen as guests).
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
+    expire_on_commit=False,
 )
-print("✅ Session factory created (scoped_session)")
+print("✅ Session factory created (one session per request)")
 
 # ============================================================
 # DECLARATIVE BASE + MODELS — single source of truth in app.models
@@ -163,7 +172,6 @@ def get_db():
         raise
     finally:
         db.close()
-        SessionLocal.remove()
 
 
 # ============================================================

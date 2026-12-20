@@ -347,6 +347,7 @@ async def list_pdfs(req: Request, db: Session = Depends(get_db)):
     user = _resolve_user(req, db)
     if user is None:
         return {"pdfs": []}
+    db.close()  # return the pooled connection before the slow vector-store call
     return {"pdfs": await run_in_threadpool(get_uploaded_pdfs, user)}
 
 
@@ -359,6 +360,7 @@ async def ask_pdf(query: str, req: Request, pdf_name: Optional[str] = None, db: 
     user = _resolve_user(req, db)
     if user is None:
         raise HTTPException(status_code=401, detail="Sign in to ask about your PDFs.")
+    db.close()  # don't hold a pooled connection through the LLM + vector calls
     result = await run_in_threadpool(rag_answer_from_pdf, query, pdf_name, 5, user)
 
     # Populate the knowledge graph from the PDF Q&A, tagged source='pdf' so these

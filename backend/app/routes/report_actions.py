@@ -181,7 +181,7 @@ async def perspective(request: Request, db: Session = Depends(get_db)):
     return {"result": out, "provider": provider}
 
 
-@router.post("/debate/rejudge")
+@router.post("/debate/actions/rejudge")
 async def rejudge_debate(request: Request, db: Session = Depends(get_db)):
     """Re-run the judge on an existing debate with a different provider/model.
 
@@ -249,7 +249,7 @@ async def rejudge_debate(request: Request, db: Session = Depends(get_db)):
             "judge_model": judge_model or verdict.get("model") or ""}
 
 
-@router.post("/debate/cross-exam")
+@router.post("/debate/actions/cross-exam")
 async def cross_exam(request: Request, db: Session = Depends(get_db)):
     """User poses a question to both advocates; judge scores their answers."""
     body = await request.json()

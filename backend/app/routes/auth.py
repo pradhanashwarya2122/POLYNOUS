@@ -277,6 +277,10 @@ class TokenResponse(BaseModel):
     username: str
     email: str
     expires_in: int
+    # Also returned in the body (not only as a cookie): the frontend and API are
+    # on different sites, and browsers that block third-party cookies would
+    # otherwise make every refresh fail and sign the user out after 15 minutes.
+    refresh_token: Optional[str] = None
 
 # ============================================================
 # ENDPOINTS
@@ -346,7 +350,8 @@ async def register(request: RegisterRequest, response: Response, db: Session = D
         "username": username,
         "email": email,
         "needs_profile_setup": True,  # ✅ New users need setup
-        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "refresh_token": refresh_token,
     }
 
 @router.post("/login", response_model=TokenResponse)
@@ -400,7 +405,8 @@ async def login(request: LoginRequest, response: Response, db: Session = Depends
         user_id=user.public_id,
         username=user.username,
         email=user.email,
-        expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        refresh_token=refresh_token,
     )
 
 @router.post("/refresh")

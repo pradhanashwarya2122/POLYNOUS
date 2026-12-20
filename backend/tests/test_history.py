@@ -99,7 +99,7 @@ def test_saved_routes_are_not_shadowed_in_the_real_app():
     from collections import Counter
     from app.main import app
     seen = Counter((m, r.path) for r in app.routes for m in getattr(r, "methods", None) or [])
-    dupes = {k: n for k, n in seen.items() if n > 1 and k[1].startswith("/saved")}
+    dupes = {k: n for k, n in seen.items() if n > 1}
     assert not dupes, dupes
     assert ("GET", "/saved/debates") in seen and ("POST", "/saved/debates") in seen
 

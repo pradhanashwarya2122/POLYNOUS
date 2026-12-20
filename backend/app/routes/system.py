@@ -272,7 +272,7 @@ async def evals_run(user=Depends(get_current_user)):
     """Kick off a small evaluation (4 questions through the real pipeline) on the
     user's own key, in a background thread. The dashboard polls /evals/status and
     then re-reads /evals/summary when done. Runs one at a time."""
-    from evals.run_eval import run_and_store, RUN_STATUS
+    from evals.pipeline_eval import run_and_store, RUN_STATUS
     from app.llm_providers import resolve_model
     import threading
 
@@ -296,5 +296,5 @@ async def evals_run(user=Depends(get_current_user)):
 @router.get("/evals/status")
 async def evals_status(user=Depends(get_current_user)):
     """Live progress of a dashboard-triggered evaluation run."""
-    from evals.run_eval import RUN_STATUS
+    from evals.pipeline_eval import RUN_STATUS
     return RUN_STATUS

@@ -7,6 +7,43 @@ and compile-verified but not yet exercised end-to-end in production).
 
 ---
 
+## [Unreleased] Pre-demo audit fixes
+
+Full audit run against a real Postgres 16 + pgvector database (not SQLite), with
+every page walked in the browser and every authenticated endpoint swept.
+
+- **Database sessions no longer shared between requests.** `SessionLocal` was a
+  thread-local `scoped_session`, but async endpoints and the auth middleware all
+  run on one event-loop thread, so concurrent requests shared a session and
+  closed it under each other (`IllegalStateChangeError`, and a signed-in user
+  briefly treated as a guest). It is now a plain per-request `sessionmaker`.
+  150 concurrent requests: 30 timeouts before, 150/150 OK after.
+- **PDF endpoints release their DB connection** before the slow vector-store and
+  LLM calls, so a few PDF requests can no longer exhaust the connection pool.
+- **Sign-outs with third-party cookies blocked.** `/auth/login` and
+  `/auth/register` now also return `refresh_token` in the body (the frontend
+  already stores it), so sessions renew on browsers that block the cross-site
+  refresh cookie. Verified in the browser with cookies omitted: refresh 200.
+- **Knowledge graph topics are real topics.** The extractor turned question
+  words into nodes ("Will", "much", "data"). New `knowledge_graph/topics.py`
+  splits on function words and keeps phrases, acronyms and proper nouns
+  ("solid-state batteries", "AI data centers", "Mars"). Used by research,
+  debate, KG and search. Topics already in the graph are unchanged.
+- **Analytics "Run evaluation" fixed.** `/evals/run` and `/evals/status` imported
+  `run_and_store` / `RUN_STATUS` from `evals/run_eval.py`, which had been
+  replaced by the golden-set runner. The pipeline runner is restored as
+  `evals/pipeline_eval.py`.
+- **Debate Actions menu: Re-judge and Cross-examine.** Their routes duplicated
+  `/debate/rejudge` and `/debate/cross-exam` (registered first, different
+  payload), so the menu's calls hit the wrong handler. Moved to
+  `/debate/actions/*`; the route-table test now checks the whole app for
+  duplicates.
+- **Database URL fully masked in boot logs** (the password was printed), and a
+  URL's own `sslmode` is honored (e.g. `?sslmode=disable` for local Postgres).
+- Tests: 18 passing (new: login/refresh without cookies, topic extraction).
+
+---
+
 ## [Unreleased] Saved debates
 
 - Every finished debate (sequential or agentic) is saved to the user's account:

@@ -61,7 +61,7 @@ function CrossExamModal({ open, onClose, ctx }) {
     if (!question) return;
     setBusy(true); setErr("");
     try {
-      const res = await fetch(API_BASE_URL + "/debate/cross-exam", {
+      const res = await fetch(API_BASE_URL + "/debate/actions/cross-exam", {
         method: "POST", headers: apiHeaders(),
         body: JSON.stringify({
           question,
@@ -472,7 +472,7 @@ function RejudgeModal({ open, onClose, ctx }) {
   const run = async () => {
     setBusy(true); setErr(""); setSecond(null);
     try {
-      const res = await fetch(API_BASE_URL + "/debate/rejudge", {
+      const res = await fetch(API_BASE_URL + "/debate/actions/rejudge", {
         method: "POST", headers: apiHeaders(),
         body: JSON.stringify({
           topic: ctx.topic || "",
