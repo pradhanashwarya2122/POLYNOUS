@@ -7,6 +7,13 @@ and compile-verified but not yet exercised end-to-end in production).
 
 ---
 
+## [Unreleased] Demo video
+
+- **README:** added the YouTube demo video as a clickable thumbnail near the top,
+  plus a "Watch the Video" link in the header links. Fixed the dead API Docs link.
+
+---
+
 ## [Unreleased] Pre-demo audit fixes
 
 Full audit run against a real Postgres 16 + pgvector database (not SQLite), with

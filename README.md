@@ -36,7 +36,7 @@
 
 <br/>
 
-**[Live Demo](https://polynous.pages.dev)** &nbsp;·&nbsp; **[API Docs](https://polynous-api-production.up.railway.app/docs)** &nbsp;·&nbsp; **[Report a Bug](https://github.com/pradhanashwarya2122/POLYNOUS/issues)**
+**[Live Demo](https://polynous.pages.dev)** &nbsp;·&nbsp; **[Watch the Video](https://youtu.be/jp5T7qWtOLo)** &nbsp;·&nbsp; **[API Docs](https://polynous-api-production-000f.up.railway.app/docs)** &nbsp;·&nbsp; **[Report a Bug](https://github.com/pradhanashwarya2122/POLYNOUS/issues)**
 
 <br/>
 
@@ -45,6 +45,20 @@
 ![Postgres](https://img.shields.io/badge/Data-PostgreSQL_+_pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Claude](https://img.shields.io/badge/AI-Anthropic_Claude-d97706?style=flat-square&logo=anthropic&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-22c55e?style=flat-square&logo=chainlink&logoColor=white)
+
+</div>
+
+---
+
+## Watch the demo
+
+<div align="center">
+
+<a href="https://youtu.be/jp5T7qWtOLo">
+  <img src="https://i.ytimg.com/vi/jp5T7qWtOLo/maxresdefault.jpg" alt="Watch the POLYNOUS demo video on YouTube" width="800" />
+</a>
+
+**[▶ Watch the POLYNOUS demo on YouTube](https://youtu.be/jp5T7qWtOLo)** &nbsp;·&nbsp; **[Try it live](https://polynous.pages.dev)**
 
 </div>
 
